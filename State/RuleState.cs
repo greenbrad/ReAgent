@@ -29,6 +29,7 @@ public class RuleState
     private readonly Lazy<string> _leaderName;
     private readonly Lazy<List<MonsterInfo>> _corpses;
     private readonly Lazy<List<EntityInfo>> _portals;
+    private readonly Lazy<List<EntityInfo>> _stashes;
     private readonly Lazy<StatDictionary> _mapStats;
     private readonly GameController _controller;
 
@@ -109,6 +110,7 @@ public class RuleState
             _leaderName = new Lazy<string>(() => controller.IngameState.ServerData.PartyMembers.FirstOrDefault(p=>p.Type is PartyPlayerInfoType.Leader)?.PlayerInfo.CharacterName, LazyThreadSafetyMode.None);
             _portals = new Lazy<List<EntityInfo>>(() => controller.EntityListWrapper.ValidEntitiesByType[EntityType.TownPortal]
                 .Select(x => new EntityInfo(controller, x)).ToList(), LazyThreadSafetyMode.None);
+            _stashes = new Lazy<List<EntityInfo>>(() => controller.EntityListWrapper.ValidEntitiesByType[EntityType.Stash].Select(x => new EntityInfo(controller, x)).ToList(), LazyThreadSafetyMode.None);
         }
     }
 
@@ -217,6 +219,9 @@ public class RuleState
     
     [Api]
     public bool PortalExists(int distance) => _portals.Value.Any(p => p.Distance < distance);
+
+    [Api]
+    public IEnumerable<EntityInfo> Stashes => _stashes.Value;
 
     [Api]
     public IEnumerable<EntityInfo> Effects => _effects.Value;
