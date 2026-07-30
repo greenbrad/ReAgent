@@ -16,6 +16,7 @@ using Newtonsoft.Json;
 using ReAgent.Autocomplete;
 using ReAgent.SideEffects;
 using ReAgent.State;
+using static ExileCore.Shared.Nodes.HotkeyNodeV2;
 using RectangleF = SharpDX.RectangleF;
 
 namespace ReAgent;
@@ -29,6 +30,7 @@ public sealed class ReAgent : BaseSettingsPlugin<ReAgentSettings>
     private readonly HashSet<string> _loadedTextures = new();
     private RuleState _state;
     private List<SideEffectContainer> _pendingSideEffects = new List<SideEffectContainer>();
+    private readonly List<HotkeyNodeValue> _heldKeys = new List<HotkeyNodeValue>();
     private string _profileToDelete = null;
     public Dictionary<string, List<string>> CustomAilments { get; set; } = new Dictionary<string, List<string>>();
     public static int ProcessID { get; private set; }
@@ -356,6 +358,11 @@ public sealed class ReAgent : BaseSettingsPlugin<ReAgentSettings>
         }
 
         var shouldExecute = ShouldExecute(out var state);
+        if (!shouldExecute)
+        {
+            ReleaseHeldKeys();
+        }
+
         while (_actionInfo.TryPeek(out var entry) && (DateTime.Now - entry.Date).TotalSeconds > Settings.HistorySecondsToKeep)
         {
             _actionInfo.Dequeue();
@@ -463,19 +470,24 @@ public sealed class ReAgent : BaseSettingsPlugin<ReAgentSettings>
             {
                 InputHelper.SendInputDown(heldKey);
             }
-        }
 
+            if (!_heldKeys.Contains(heldKey))
+            {
+                _heldKeys.Add(heldKey);
+            }
+        }
 
         foreach (var heldKey in _internalState.KeysToRelease)
         {
-            if (heldKey?.Key == Keys.LButton)
-            {
-                Input.LeftUp();
-            }
-            else
-            {
-                InputHelper.SendInputUp(heldKey);
-            }
+            SendKeyUp(heldKey);
+            _heldKeys.Remove(heldKey);
+        }
+
+        // a key stays held only while some rule keeps re-asserting it
+        foreach (var staleKey in _heldKeys.Where(k => !_internalState.KeysToHoldDown.Contains(k)).ToList())
+        {
+            SendKeyUp(staleKey);
+            _heldKeys.Remove(staleKey);
         }
 
         foreach (var (text, position, size, fraction, color, backgroundColor, textColor) in _internalState.ProgressBarsToDisplay)
@@ -537,6 +549,28 @@ public sealed class ReAgent : BaseSettingsPlugin<ReAgentSettings>
         _pendingSideEffects = applicationResults.Where(x => x.ApplicationResult == SideEffectApplicationResult.UnableToApply).Select(x => x.x).ToList();
     }
 
+
+    private static void SendKeyUp(HotkeyNodeValue key)
+    {
+        if (key?.Key == Keys.LButton)
+        {
+            Input.LeftUp();
+        }
+        else
+        {
+            InputHelper.SendInputUp(key);
+        }
+    }
+
+    private void ReleaseHeldKeys()
+    {
+        foreach (var heldKey in _heldKeys)
+        {
+            SendKeyUp(heldKey);
+        }
+
+        _heldKeys.Clear();
+    }
 
     private bool ShouldExecute(out string state)
     {
